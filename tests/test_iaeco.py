@@ -190,3 +190,24 @@ def test_blog_contact_and_membership_security(portal):
     token=csrf(c,'/contact')
     assert c.post('/contact',data=dict(csrf=token,name='Contact',email='person@example.org',subject='Collaboration',message='Hello')) .status_code==200
     assert db.one('SELECT COUNT(*) n FROM inquiries')['n']==1
+
+
+def test_versioned_totp_encryption():
+    import base64
+    import hashlib
+    from cryptography.fernet import Fernet
+    from iaeco.security import encrypt_totp, decrypt_totp
+    secret='JBSWY3DPEHPK3PXP'
+    key='test-only-application-secret'
+    first=encrypt_totp(secret,key)
+    second=encrypt_totp(secret,key)
+    assert first.startswith('v2:')
+    assert first!=second
+    assert decrypt_totp(first,key)==secret
+    assert decrypt_totp(first,'wrong-key') is None
+    raw=bytearray(base64.urlsafe_b64decode(first[3:]))
+    raw[-1]^=1
+    assert decrypt_totp('v2:'+base64.urlsafe_b64encode(raw).decode(),key) is None
+    assert decrypt_totp('v2:invalid',key) is None
+    legacy=Fernet(base64.urlsafe_b64encode(hashlib.sha256(key.encode()).digest())).encrypt(secret.encode()).decode()
+    assert decrypt_totp(legacy,key)==secret

@@ -77,3 +77,7 @@ python -m pytest -q tests/
 İlk dağıtımda gerçek kullanıcı / gerçek ortaklık / hazır yönetici kaydı bulunmaz. Dış veri servisi veya ücretli API anahtarı gerektirmez.
 
 **Proje dosyaları:** `iaeco/app.py` (API ve sayfalar), `iaeco/db.py` (SQLite veritabanı), `iaeco/security.py` (kimlik/doğrulama), `iaeco/cli.py` (yetkili kurulum), `iaeco/templates/` (sayfalar), `iaeco/static/` (tasarım ve betikler), `tests/` (otomatik kontroller).
+
+## Offline application-secret rotation
+
+Stop all application workers and prevent concurrent database writes. Take a consistent, access-controlled database backup and retain the old secret separately until verification succeeds. Configure the current `IAECO_SECRET` and a fresh cryptographically random `IAECO_SECRET_NEXT` via the deployment secret manager (do not put values into command arguments or Git). Run `python -m iaeco.cli rotate-totp-key` in the same environment against the production database. All TOTP records are decrypted first and re-encrypted with AES-256-GCM under the new derived key; existing sessions are revoked. Any undecipherable record aborts the database transaction. After successful commit, change `IAECO_SECRET` to the next value, remove `IAECO_SECRET_NEXT`, restart workers and test staff login before reopening traffic. If deployment fails, restore the consistent backup and previous secret together. This is a coordinated offline operation, not an online/atomic secret-manager update. To migrate legacy records without key rotation, run `python -m iaeco.cli migrate-totp` with the current secret.
